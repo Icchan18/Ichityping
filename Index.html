@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>タイピングバトル</title>
+<style>
+:root{--bg:#f3f6f6;--card:#fff;--text:#1f2a44;--sub:#5a6470;--line:#d7dede;--accent:#2e6f6f;--ok:#2e8b57;--ng:#d64545;--warn:#e0a020;
+ box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12171c;--card:#1b2229;--text:#e6ecf1;--sub:#9aa7b2;--line:#2e3943;--accent:#5fb3b3;--ok:#5fcf8f;--ng:#ff7a7a;--warn:#f0c04a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#12171c;--card:#1b2229;--text:#e6ecf1;--sub:#9aa7b2;--line:#2e3943;--accent:#5fb3b3;--ok:#5fcf8f;--ng:#ff7a7a;--warn:#f0c04a;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font-family:"Yu Gothic","Hiragino Sans","Noto Sans JP",Meiryo,sans-serif;line-height:1.6}
+main{max-width:760px;margin:0 auto;padding:18px 16px 40px}
+h1{font-size:1.45rem;margin:0 0 4px}
+.sub,.msg{color:var(--sub);font-size:.9rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+.btn{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:8px;padding:8px 14px;cursor:pointer}
+.btn.primary,.btn.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.btn.primary{font-weight:700}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.starters{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
+.starters button{padding:12px 6px;text-align:center}
+.starters .em{font-size:2.6rem;display:block}
+.hide{display:none}
+.arena{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:16px;text-align:center}
+.mon{font-size:4.2rem;line-height:1.2;transition:transform .1s}
+.mon.shake{animation:shake .3s}
+@keyframes shake{25%{transform:translateX(-10px)}75%{transform:translateX(10px)}}
+.bar{height:12px;background:var(--line);border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;width:100%;background:var(--ok);transition:width .15s}
+.bar.e i{background:var(--ng)}.bar.t i{background:var(--warn);transition:none}
+.lbl{font-size:.85rem;color:var(--sub);margin-top:2px}
+.pop{position:absolute;top:18%;font-weight:800;font-size:1.5rem;animation:rise .8s forwards;pointer-events:none}
+.pop.e{right:14%;color:var(--ng)}.pop.p{left:14%;color:var(--warn)}
+@keyframes rise{to{transform:translateY(-36px);opacity:0}}
+.combo{min-height:1.8em;font-weight:800;color:var(--warn);text-align:center}
+.hint{text-align:center;color:var(--sub);font-size:1.15rem;min-height:1.8em}
+.target{text-align:center;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:2rem;letter-spacing:.08em;min-height:2.6em;padding-top:.3em}
+.target .done{color:var(--ok)}
+.target .cur{background:var(--accent);color:#fff;border-radius:4px}
+.target .cur.bad{background:var(--ng)}
+.focus{text-align:center;font-size:.85rem;min-height:1.4em;color:var(--ng);font-weight:700}
+.big{font-size:3rem;text-align:center}
+</style>
+</head>
+<body>
+<main>
+  <h1>⚔️ タイピングバトル</h1>
+  <p class="sub">打った言葉が攻撃になる、モンスター育成タイピングゲーム。物理キーボード用（IME がオンでも打てます）。</p>
+
+  <section class="card" id="menu"></section>
+
+  <section class="hide" id="battle">
+    <div class="card">
+      <div class="arena" id="arena">
+        <div><div class="mon" id="pm"></div><div class="bar"><i id="pHp"></i></div><div class="lbl" id="pLbl"></div></div>
+        <div><div class="mon" id="em"></div><div class="bar e"><i id="eHp"></i></div><div class="lbl" id="eLbl"></div></div>
+      </div>
+      <div class="lbl" style="margin-top:10px">てきのこうげきまで</div>
+      <div class="bar t"><i id="tm"></i></div>
+    </div>
+    <div class="card">
+      <div class="combo" id="combo"></div>
+      <div class="hint" id="hint"></div>
+      <div class="target" id="target"></div>
+      <div class="focus" id="focus"></div>
+    </div>
+    <p class="msg">Esc でメニューにもどる</p>
+  </section>
+
+  <section class="card hide" id="result"></section>
+</main>
+
+<script>
+(() => {
+  "use strict";
+
+  /* ---------- データ ---------- */
+  const MONS = [{ e: "🐣", n: "ヒヨコ", atk: 1, hp: 1.1 }, { e: "🐱", n: "ネコ", atk: 1.2, hp: 0.9 }, { e: "🦊", n: "キツネ", atk: 0.95, hp: 1.3 }];
+  const FOES = [{ e: "🐛", n: "イモムシ" }, { e: "🦇", n: "コウモリ" }, { e: "🐺", n: "オオカミ" }, { e: "🐉", n: "ドラゴン" }, { e: "👹", n: "まおう" }];
+  const TIERS = [
+    [["ねこ","neko"],["いぬ","inu"],["うみ","umi"],["やま","yama"],["そら","sora"],["はな","hana"],["つき","tsuki"],["かぜ","kaze"]],
+    [["さくら","sakura"],["ともだち","tomodachi"],["がっこう","gakkou"],["おんがく","ongaku"],["たいよう","taiyou"],["ぐんま","gunma"],["えいが","eiga"],["やきゅう","yakyuu"]],
+    [["ありがとう","arigatou"],["べんきょう","benkyou"],["ひこうき","hikouki"],["たんけんたい","tankentai"],["きょうしつ","kyoushitsu"],["ゆうしょう","yuushou"],["ちきゅう","chikyuu"],["せんせい","sensei"]],
+    [["えいご","keyboard"],["えいご","dragon"],["えいご","monster"],["えいご","victory"],["えいご","challenge"],["えいご","adventure"],["えいご","champion"],["えいご","legend"]],
+  ];
+  const STAGE_TIERS = [[0], [0, 1], [1], [1, 2], [2, 3]];
+  const CODE_TO_CHAR = { Space: " ", Comma: ",", Period: ".", Semicolon: ";" };
+  for (const c of "abcdefghijklmnopqrstuvwxyz") CODE_TO_CHAR["Key" + c.toUpperCase()] = c;
+
+  /* ---------- 状態・ユーティリティ ---------- */
+  const $ = id => document.getElementById(id);
+  const SAVE = "tb:save";
+  const loadSave = () => { try { const p = JSON.parse(localStorage.getItem(SAVE)); return p && typeof p.mon === "number" ? p : null; } catch { return null; } };
+  const writeSave = () => { try { localStorage.setItem(SAVE, JSON.stringify(P)); } catch { /* 保存できない環境では無視 */ } };
+  const clearSave = () => { try { localStorage.removeItem(SAVE); } catch { /* 無視 */ } };
+  const flash = (el, cls, ms = 150) => { if (!el) return; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), ms); };
+  let P = loadSave();            // { mon, lv, exp, open }
+  let screen = "menu", sel = P ? P.open : 0, nextStage = 0;
+  let B = {};                    // バトル状態
+
+  function charFromEvent(e) {    // ASCII の e.key を優先、IME 中などは e.code から取る
+    const k = e.key;
+    if (k && k.length === 1 && k.charCodeAt(0) < 128) return k.toLowerCase();
+    return CODE_TO_CHAR[e.code] || null;
+  }
+  function show(name) {
+    screen = name;
+    $("menu").classList.toggle("hide", name !== "menu");
+    $("battle").classList.toggle("hide", name !== "battle");
+    $("result").classList.toggle("hide", name !== "result");
+  }
+
+  /* ---------- メニュー ---------- */
+  function renderMenu() {
+    show("menu");
+    const m = $("menu");
+    if (!P) {
+      m.innerHTML = `<h2 style="margin-top:0">パートナーをえらぼう</h2><p class="sub">ネコは攻撃力、キツネは体力、ヒヨコはバランス型。</p><div class="starters">` +
+        MONS.map((x, i) => `<button class="btn" data-pick="${i}"><span class="em">${x.e}</span>${x.n}</button>`).join("") + `</div>`;
+      m.querySelectorAll("[data-pick]").forEach(b => { b.onclick = () => { P = { mon: +b.dataset.pick, lv: 1, exp: 0, open: 0 }; sel = 0; writeSave(); renderMenu(); }; });
+      return;
+    }
+    const x = MONS[P.mon], need = P.lv * 40;
+    m.innerHTML = `<div class="row"><span style="font-size:3rem">${x.e}</span><div><b>${x.n}　Lv.${P.lv}</b><div class="bar" style="width:200px"><i style="width:${Math.round(P.exp / need * 100)}%;background:var(--accent)"></i></div><div class="lbl">EXP ${P.exp} / ${need}</div></div></div>` +
+      `<h3>ステージ</h3><div class="row">` +
+      FOES.map((f, i) => `<button class="btn${i === sel ? " on" : ""}" data-st="${i}" ${i > P.open ? "disabled" : ""}>${i + 1}. ${f.e} ${f.n}</button>`).join("") +
+      `</div><div class="row" style="margin-top:14px"><button class="btn primary" id="go">バトルスタート（Enter）</button><button class="btn" id="wipe">データを消す</button></div>`;
+    m.querySelectorAll("[data-st]").forEach(b => { b.onclick = () => { sel = +b.dataset.st; renderMenu(); }; });
+    $("go").onclick = () => startBattle(sel);
+    $("wipe").onclick = () => { clearSave(); P = null; sel = 0; renderMenu(); };
+  }
+
+  /* ---------- バトル ---------- */
+  function pickWord() {
+    const pool = STAGE_TIERS[B.stage].flatMap(t => TIERS[t]).filter(w => w[1] !== B.prev);
+    const w = pool[Math.floor(Math.random() * pool.length)];
+    B.hint = w[0]; B.word = w[1]; B.prev = w[1]; B.pos = 0;
+  }
+  function startBattle(stage) {
+    clearInterval(B.loop);
+    const m = MONS[P.mon], pmax = Math.round((60 + P.lv * 10) * m.hp), emax = 70 + stage * 45;
+    B = { stage, pmax, php: pmax, emax, ehp: emax, interval: Math.max(2400, 5200 - stage * 600), edmg: 8 + stage * 4,
+      t: 0, combo: 0, maxCombo: 0, miss: 0, ok: 0, prev: "", on: true };
+    pickWord();
+    document.activeElement?.blur(); window.focus();
+    show("battle");
+    $("pm").textContent = m.e; $("em").textContent = FOES[stage].e;
+    $("pLbl").textContent = `${m.n} Lv.${P.lv}`; $("eLbl").textContent = FOES[stage].n;
+    B.loop = setInterval(tick, 100);
+    render();
+  }
+  function tick() {
+    B.t += 100;
+    if (B.t >= B.interval) { B.t = 0; enemyAttack(); }
+    renderBars();
+  }
+  function enemyAttack() {
+    B.php = Math.max(0, B.php - B.edmg); B.combo = 0;
+    flash($("pm"), "shake", 300); pop(`-${B.edmg}`, "p");
+    if (B.php <= 0) endBattle(false); else render();
+  }
+  function pop(text, side) {
+    const d = document.createElement("div");
+    d.className = "pop " + side; d.textContent = text; $("arena").appendChild(d);
+    setTimeout(() => d.remove(), 800);
+  }
+  function press(c) {
+    if (c === B.word[B.pos]) {
+      B.ok++; B.pos++; B.combo++; B.maxCombo = Math.max(B.maxCombo, B.combo);
+      if (B.pos >= B.word.length) {
+        const dmg = Math.round((B.word.length * 4 + P.lv * 3) * MONS[P.mon].atk * (1 + Math.min(B.combo, 60) / 60));
+        B.ehp = Math.max(0, B.ehp - dmg); B.t = Math.max(0, B.t - 500);   // 攻撃成功で少し時間かせぎ
+        flash($("em"), "shake", 300); pop(`-${dmg}`, "e");
+        if (B.ehp <= 0) { endBattle(true); return; }
+        pickWord();
+      }
+    } else { B.miss++; B.combo = 0; flash($("cur"), "bad"); }
+    render();
+  }
+  function endBattle(win) {
+    clearInterval(B.loop); B.on = false;
+    let html = "", ups = 0;
+    const acc = B.ok + B.miss ? Math.round(B.ok / (B.ok + B.miss) * 100) : 100;
+    if (win) {
+      const gain = 25 + B.stage * 10;
+      P.exp += gain;
+      while (P.exp >= P.lv * 40) { P.exp -= P.lv * 40; P.lv++; ups++; }
+      P.open = Math.max(P.open, Math.min(B.stage + 1, FOES.length - 1));
+      writeSave();
+      nextStage = Math.min(B.stage + 1, FOES.length - 1);
+      html = `<div class="big">🎉</div><h2 style="text-align:center">${FOES[B.stage].n}をたおした！</h2><p>EXP +${gain}${ups ? `　<b>レベルアップ！ Lv.${P.lv}</b>` : ""}</p>` +
+        (B.stage === FOES.length - 1 ? `<p><b>全ステージクリア！おめでとう！</b></p>` : "");
+    } else {
+      nextStage = B.stage;
+      html = `<div class="big">💤</div><h2 style="text-align:center">${MONS[P.mon].n}はたおれてしまった…</h2><p class="msg">練習してレベルを上げよう。</p>`;
+    }
+    html += `<p>最大コンボ <b>${B.maxCombo}</b>　ミス <b>${B.miss}回</b>　正確率 <b>${acc}%</b></p>` +
+      `<div class="row"><button class="btn primary" id="again">${win && B.stage < FOES.length - 1 ? "つぎのステージへ（Enter）" : "もういちど（Enter）"}</button><button class="btn" id="toMenu">メニューへ</button></div>`;
+    $("result").innerHTML = html; show("result");
+    $("again").onclick = () => startBattle(nextStage);
+    $("toMenu").onclick = () => { sel = P.open; renderMenu(); };
+  }
+
+  /* ---------- 描画 ---------- */
+  function renderBars() {
+    $("pHp").style.width = B.php / B.pmax * 100 + "%";
+    $("eHp").style.width = B.ehp / B.emax * 100 + "%";
+    $("tm").style.width = (1 - B.t / B.interval) * 100 + "%";
+    $("pLbl").textContent = `${MONS[P.mon].n} Lv.${P.lv}　HP ${B.php}/${B.pmax}`;
+    $("eLbl").textContent = `${FOES[B.stage].n}　HP ${B.ehp}/${B.emax}`;
+  }
+  function render() {
+    renderBars();
+    $("combo").textContent = B.combo >= 2 ? `🔥 ${B.combo} COMBO!` : "";
+    $("hint").textContent = B.hint;
+    $("target").innerHTML = [...B.word].map((ch, i) => {
+      const v = ch === " " ? "\u00a0" : ch;
+      return i < B.pos ? `<span class="done">${v}</span>` : i === B.pos ? `<span class="cur" id="cur">${v}</span>` : v;
+    }).join("");
+    renderFocus();
+  }
+  function renderFocus() { $("focus").textContent = screen === "battle" && !document.hasFocus() ? "⚠ 入力が届いていません。この画面をクリックしてください。" : ""; }
+
+  /* ---------- イベント ---------- */
+  document.addEventListener("keydown", e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (screen === "battle") {
+      if (e.key === "Escape") { clearInterval(B.loop); sel = P.open; renderMenu(); return; }
+      const c = charFromEvent(e);
+      if (!c) return;
+      e.preventDefault();
+      if (e.repeat) return;
+      document.activeElement?.blur();
+      press(c);
+      return;
+    }
+    const t = e.target.tagName;
+    if (e.key === "Enter" && t !== "BUTTON" && t !== "INPUT" && P) startBattle(screen === "result" ? nextStage : sel);
+  });
+  window.addEventListener("focus", renderFocus);
+  window.addEventListener("blur", renderFocus);
+  document.addEventListener("pointerdown", () => window.focus());
+
+  renderMenu();
+})();
+</script>
+</body>
+</html>
